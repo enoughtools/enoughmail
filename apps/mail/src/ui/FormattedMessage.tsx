@@ -93,6 +93,6 @@ export default function FormattedMessage({ email, client, accountId, online, all
     {error && <p role="status">{error}</p>}
     {loadingImages && <p role="status">Loading embedded images…</p>}
     {!online && messageInlineImageParts(email).length > 0 && <p>Reconnect to view embedded images.</p>}
-    <iframe key={`${accountId}\0${email.id}\0${srcDoc}`} ref={frameRef} onLoad={sizeFrame} scrolling="auto" title={`Message: ${email.subject || 'No subject'}`} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={srcDoc} />
+    <iframe key={`${accountId}\0${email.id}\0${srcDoc}`} ref={frameRef} onLoad={sizeFrame} scrolling="auto" title={`Message: ${email.subject || 'No subject'}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={srcDoc} />
   </div>;
 }

@@ -18,7 +18,11 @@ export function hasRemoteMailImages(html: string): boolean {
  const template = document.createElement('template'); template.innerHTML = html;
  return [...template.content.querySelectorAll<HTMLImageElement>('img[src]')].some(image => remoteMailImageUrl(image.getAttribute('src') || '')&&!nonContentMailImage(image));
 }
-/** Untrusted mail is displayed in a sandbox with no automatic network or navigation surfaces; remote images require explicit opt-in. */
+/** Only absolute web links without embedded credentials may leave a message. */
+export function mailLinkUrl(value: string): string | null {
+ try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; }
+}
+/** Untrusted mail stays script-free; only user-activated web links may open a new tab. */
 export function safeMailHtml(html:string,allowRemoteImages=false,inlineImages:Record<string,string>={}):string {
  const template=document.createElement('template');
  template.innerHTML=html;
@@ -28,8 +32,10 @@ export function safeMailHtml(html:string,allowRemoteImages=false,inlineImages:Re
  for(const image of fragment.querySelectorAll('img[src]')){const source=(image.getAttribute('src')||'').trim();if(/^cid:/i.test(source)){let key=source.slice(4);try{key=decodeURIComponent(key);}catch{/* malformed CID stays unmatched */}key=key.replace(/^<|>$/g,'');const replacement=inlineImages[key];if(replacement&&/^data:image\/(png|jpeg|gif|webp);base64,/i.test(replacement))image.setAttribute('src',replacement);else image.removeAttribute('src');}}
  for(const element of fragment.querySelectorAll('*'))for(const attribute of [...element.attributes]){
   const name=attribute.name.toLowerCase();const value=attribute.value.trim();
-  if(name.startsWith('on')||['id','name','autofocus','contenteditable','height','data-mail-table-scroll','data-mail-readable-table'].includes(name)||['href','action','formaction','srcdoc','srcset','ping','background','poster','xlink:href'].includes(name)||name==='style'&&/url\s*\(/i.test(value)||name==='src'&&!/^data:image\/(png|jpeg|gif|webp);base64,/i.test(value)&&!(allowRemoteImages&&element.tagName==='IMG'&&remoteMailImageUrl(value)))element.removeAttribute(attribute.name);
+  if(name==='href'){const url=element.tagName==='A'?mailLinkUrl(value):null;if(url)element.setAttribute('href',url);else element.removeAttribute(attribute.name);continue;}
+  if(name.startsWith('on')||['id','name','autofocus','contenteditable','height','data-mail-table-scroll','data-mail-readable-table'].includes(name)||['target','rel','download','action','formaction','srcdoc','srcset','ping','background','poster','xlink:href'].includes(name)||name==='style'&&/url\s*\(/i.test(value)||name==='src'&&!/^data:image\/(png|jpeg|gif|webp);base64,/i.test(value)&&!(allowRemoteImages&&element.tagName==='IMG'&&remoteMailImageUrl(value)))element.removeAttribute(attribute.name);
  }
+ for(const anchor of fragment.querySelectorAll('a[href]')){anchor.setAttribute('target','_blank');anchor.setAttribute('rel','noopener noreferrer');}
  for(const element of fragment.querySelectorAll<HTMLElement>('[style]')){for(const property of Array.from(element.style)){if(['position','height','min-height','max-height','overflow','overflow-x','overflow-y'].includes(property)||/url|image|expression|behavior|import/i.test(property+' '+element.style.getPropertyValue(property)))element.style.removeProperty(property);}}
  for(const image of fragment.querySelectorAll('img')){
   if(image.hasAttribute('src')){image.setAttribute('referrerpolicy','no-referrer');continue;}
@@ -54,6 +60,6 @@ export function safeMailHtml(html:string,allowRemoteImages=false,inlineImages:Re
 }
 export function mailLinks(html:string):{label:string;url:string}[]{
  const template=document.createElement('template');template.innerHTML=html;const links=new Map<string,{label:string;url:string}>();
- for(const anchor of template.content.querySelectorAll('a[href]')){try{const url=new URL(anchor.getAttribute('href')||'');if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;links.set(url.href,{label:(anchor.textContent||url.hostname).trim().slice(0,150),url:url.href});if(links.size>=100)break;}catch{/* Invalid and non-web links stay inert. */}}
+ for(const anchor of template.content.querySelectorAll('a[href]')){const href=mailLinkUrl(anchor.getAttribute('href')||'');if(!href)continue;const url=new URL(href);links.set(url.href,{label:(anchor.textContent||url.hostname).trim().slice(0,150),url:url.href});if(links.size>=100)break;}
  return [...links.values()];
 }
